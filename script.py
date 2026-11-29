@@ -16,7 +16,6 @@ TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 WEATHER_API_URL = "https://api.open-meteo.com/v1/forecast"
 LATITUDE = "44.43"
 LONGITUDE = "26.10"
-
 def fetch_weather_forecast():
     params = {
         "latitude": LATITUDE,
@@ -88,3 +87,40 @@ def main():
 
 if __name__ == "__main__":
     main()
+import os
+import requests
+import logging
+
+# Praguri decizionale stabilite de "comisie"
+SOLAR_SURPLUS_THRESHOLD = 700.0  # W/m² (radiație mare -> producție fotovoltaică masivă)
+WIND_SURPLUS_THRESHOLD = 10.0    # m/s (vânt puternic -> eoliene în blană)
+LOW_PRICE_THRESHOLD = 50.0       # lei/MWh (prag atractiv pentru consum sau stocare)
+
+def evaluate_market_signal(weather_data, current_pzu_price):
+    """
+    Analizează datele meteo și prețul OPCOM pentru a genera un semnal de tranzacționare.
+    """
+    max_solar = weather_data.get("max_solar", 0)
+    max_wind = weather_data.get("max_wind", 0)
+    
+    # Condiția de surplus / preț mic în piață
+    is_renewable_surplus = (max_solar >= SOLAR_SURPLUS_THRESHOLD) or (max_wind >= WIND_SURPLUS_THRESHOLD)
+    is_price_cheap = current_pzu_price <= LOW_PRICE_THRESHOLD
+    
+    if is_renewable_surplus and is_price_cheap:
+        return (
+            "🟢 **SEMNAL DE CUMPĂRARE / STOCARE**\n"
+            "• Motiv: Surplus masiv de regenerabile detectat (vânt/soare ridicat).\n"
+            "• Acțiune recomandată: Achiziție energie ieftină sau pornire consumatori flexibili."
+        )
+    elif not is_renewable_surplus and current_pzu_price > 400.0:
+        return (
+            "🔴 **SEMNAL DE ALERTĂ / REDUCERE CONSUM**\n"
+            "• Motiv: Producție regenerabilă scăzută și preț PZU ridicat.\n"
+            "• Acțiune recomandată: Evitare consum în bandă, valorificare eventuală stocare."
+        )
+    else:
+        return (
+            "⚪ **PIAȚĂ NEUTRĂ**\n"
+            "• Condiții normale de echilibru între cerere, ofertă și mixul energetic."
+        )
